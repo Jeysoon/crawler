@@ -48,6 +48,24 @@ library/
 
 Each file starts with frontmatter (`title`, `source`, `fetched`). Set `DOCS_LIBRARY=/some/dir` to store it elsewhere (use the same value for the MCP server).
 
+## Ask in Claude Code with `/docs`
+
+`skills/docs` is a Claude Code skill that answers in plain language from your library, with source links:
+
+```
+/docs how do I create a reactive form with signals
+/docs add 'https://www.youtube.com/watch?v=VIDEO_ID'
+/docs list
+```
+
+Install it for all projects by linking it into your user skills (it needs the MCP server below):
+
+```bash
+ln -s "$PWD/skills/docs" ~/.claude/skills/docs
+```
+
+The skill assumes the repo lives at `~/Documents/Development/Lab/docs-harvester`; edit the paths in `SKILL.md` if yours is elsewhere.
+
 ## MCP server
 
 Tools exposed to agents:

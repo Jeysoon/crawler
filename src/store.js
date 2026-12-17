@@ -232,7 +232,7 @@ export async function searchDocs(query, { site, limit = 10 } = {}) {
     .slice(0, limit)
     .map(([d, { score, section }]) => ({
       title: d.title,
-      section: section.heading || null,
+      section: section.heading && section.heading !== d.title ? section.heading : null,
       url: d.url,
       path: d.path,
       score: Math.round(score * 10) / 10,
