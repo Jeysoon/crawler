@@ -1,0 +1,7 @@
+{
+  "name": "docs",
+  "version": "1.1.0",
+  "description": "A team docs library: save documentation sites and YouTube transcripts as Markdown, then ask questions about them with /docs:ask.",
+  "author": { "name": "Jeysoon" },
+  "repository": "https://github.com/Jeysoon/crawler"
+}

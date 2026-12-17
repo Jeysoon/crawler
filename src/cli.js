@@ -3,11 +3,14 @@ import { parseArgs } from 'node:util';
 import { harvest } from './crawl.js';
 import { harvestVideo, isYouTubeUrl, youtubeVideoId } from './youtube.js';
 import { LIBRARY_DIR, loadDocs, searchDocs } from './store.js';
+import { publishLibrary, pullLibrary, setupLibrary } from './sync.js';
 
 const USAGE = `Usage:
   docs-harvest harvest <url> [--max 5000] [--concurrency 4]   Crawl a docs site into Markdown
   docs-harvest harvest <youtube url> [--lang en]               Save a video's transcript (needs yt-dlp)
   docs-harvest list                                            Show harvested sites
+  docs-harvest setup <git repo url>                            Share the library with your team through a git repo
+  docs-harvest sync                                            Get the team's latest saves
   docs-harvest search <query> [--site angular.dev]             Search harvested docs
 
 Library: ${LIBRARY_DIR} (override with DOCS_LIBRARY)`;
@@ -29,11 +32,13 @@ switch (values.help ? 'help' : command) {
   case 'harvest': {
     const url = rest[0];
     if (!url || !URL.canParse(url)) fail('harvest needs a full URL, e.g. https://angular.dev/');
+    await pullLibrary().catch((err) => console.error(`Could not get the team's latest saves: ${err.message}`));
     if (isYouTubeUrl(url)) {
       if (!youtubeVideoId(url)) fail('Only single YouTube videos are supported (not playlists or channels).');
       try {
         const v = await harvestVideo(url, { lang: values.lang });
         console.log(`Saved "${v.title}" (${v.cues} caption lines, ${v.captions} captions) to ${v.file}`);
+        await share(`Add video: ${v.title}`);
       } catch (err) {
         console.error(err.message);
         process.exitCode = 1;
@@ -50,6 +55,23 @@ switch (values.help ? 'help' : command) {
         (r.limitReached ? ` Stopped at --max ${maxPages}; more pages remain.` : ''),
     );
     process.exitCode = r.saved === 0 ? 1 : 0;
+    if (r.saved) await share(`Add ${r.saved} pages from ${url}`);
+    break;
+  }
+  case 'setup': {
+    const remote = rest[0];
+    if (!remote) fail('setup needs the team library git URL, e.g. https://github.com/acme/docs-library.git');
+    await setupLibrary(remote);
+    console.log(`Library at ${LIBRARY_DIR} is now shared through ${remote}.`);
+    break;
+  }
+  case 'sync': {
+    if (!(await pullLibrary())) {
+      console.log('Library is not shared (run setup first).');
+      break;
+    }
+    await share('Sync local saves');
+    console.log('Library is up to date with the team.');
     break;
   }
   case 'list': {
@@ -70,6 +92,15 @@ switch (values.help ? 'help' : command) {
   default:
     console.log(USAGE);
     if (command && command !== 'help') process.exitCode = 1;
+}
+
+async function share(message) {
+  try {
+    if (await publishLibrary(message)) console.log('Shared with the team.');
+  } catch (err) {
+    console.error(`Saved locally, but sharing failed: ${err.message}\nRun "docs-harvest sync" later to retry.`);
+    process.exitCode = 1;
+  }
 }
 
 function positiveInt(raw, name) {

@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { findDoc, loadDocs, searchDocs } from './store.js';
+import { pullLibrary } from './sync.js';
 
 const server = new McpServer({ name: 'docs-library', version: '1.0.0' });
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
@@ -85,3 +86,5 @@ server.registerTool(
 );
 
 await server.connect(new StdioServerTransport());
+// Pick up the team's latest saves in the background; searches use the new pages once the pull lands.
+pullLibrary().catch((err) => console.error(`docs-library: could not sync the team library: ${err.message}`));

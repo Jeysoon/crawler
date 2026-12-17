@@ -3,11 +3,10 @@
 // This module is the only place that knows the layout, both for writing and for reading.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
-export const LIBRARY_DIR = path.resolve(
-  process.env.DOCS_LIBRARY ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'library'),
-);
+// Lives outside the code so plugin updates never touch it.
+export const LIBRARY_DIR = path.resolve(process.env.DOCS_LIBRARY || path.join(os.homedir(), '.docs-library'));
 const STAMP = path.join(LIBRARY_DIR, '.updated');
 
 /** Library folder segments for a web page, mirroring the site's URL structure. */
