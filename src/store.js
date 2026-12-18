@@ -1,5 +1,5 @@
 // The library on disk: <library>/<folders>/<name>.md, each file with a small frontmatter header.
-// Web pages live under <host>/<url path>; videos under youtube/<channel>/<title>.
+// Web pages and PDFs live under <host>/<url path>; videos under youtube/<channel>/<title>.
 // This module is the only place that knows the layout, both for writing and for reading.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,7 +15,7 @@ export function urlSegments(pageUrl) {
   const segments = decodeURIComponent(u.pathname)
     .split('/')
     .filter(Boolean)
-    .map((s) => s.replace(/\.(html?|php|aspx?)$/i, ''));
+    .map((s) => s.replace(/\.(html?|php|aspx?|pdf)$/i, ''));
   if (segments.length === 0) segments.push('index');
   return [u.host, ...segments];
 }

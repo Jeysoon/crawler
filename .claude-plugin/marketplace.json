@@ -8,7 +8,7 @@
     {
       "name": "docs",
       "source": "./",
-      "description": "A team docs library: save documentation sites and YouTube transcripts as Markdown, then ask questions about them with /docs:ask."
+      "description": "A team docs library: save documentation sites, PDFs and YouTube transcripts as Markdown, then ask questions about them with /docs:ask."
     }
   ]
 }

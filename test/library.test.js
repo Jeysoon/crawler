@@ -8,6 +8,8 @@ import test from 'node:test';
 process.env.DOCS_LIBRARY = await fs.mkdtemp(path.join(os.tmpdir(), 'docs-harvester-test-'));
 const { savePage, markUpdated, searchDocs, findDoc } = await import('../src/store.js');
 const { youtubeVideoId, parseJson3, videoToMarkdown } = await import('../src/youtube.js');
+const { pdfTitle, pdfToMarkdown, scannedPages, tesseractLang } = await import('../src/pdf.js');
+const { urlSegments } = await import('../src/store.js');
 
 test.after(() => fs.rm(process.env.DOCS_LIBRARY, { recursive: true, force: true }));
 
@@ -87,4 +89,32 @@ test('search answers natural-language questions and finds videos', async () => {
   const [video] = await searchDocs('lazy loading routes', { site: 'youtube' });
   assert.equal(video.path, 'youtube/angular/routing-deep-dive-dQw4w9WgXcQ.md');
   assert.equal((await findDoc('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).title, 'Routing deep dive');
+});
+
+test('PDFs are titled and split into page sections', () => {
+  const url = 'https://example.com/manuales/KWALKIE6BFS.pdf';
+  assert.deepEqual(urlSegments(url), ['example.com', 'manuales', 'KWALKIE6BFS']);
+
+  assert.equal(pdfTitle('Microsoft Word - Radio manual.docx', url), 'Radio manual');
+  assert.equal(pdfTitle('', url), 'KWALKIE6BFS');
+  assert.equal(pdfTitle(undefined, url), 'KWALKIE6BFS');
+
+  const md = pdfToMarkdown({ title: 'Radio manual', url, pages: ['Intro  \n\n\n\nWelcome', '   ', 'Channels'] });
+  assert.match(md, /^# Radio manual\n\n- PDF: https:\/\/example\.com\/manuales\/KWALKIE6BFS\.pdf\n- Pages: 3/);
+  assert.match(md, /## Page 1\n\nIntro\n\nWelcome/);
+  assert.doesNotMatch(md, /## Page 2/);
+  assert.match(md, /## Page 3\n\nChannels$/);
+});
+
+test('scanned pages are picked for OCR and --lang maps to Tesseract models', () => {
+  const pages = [
+    { textLength: 1200, imageCoverage: 0.9 }, // text with a big photo: keep its text
+    { textLength: 0, imageCoverage: 1 }, // a scan
+    { textLength: 3, imageCoverage: 0.8 }, // a scan with a stamped page number
+    { textLength: 0, imageCoverage: 0 }, // blank page: nothing to read
+  ];
+  assert.deepEqual(scannedPages(pages), [2, 3]);
+  assert.equal(tesseractLang('es'), 'spa');
+  assert.equal(tesseractLang('pt-BR'), 'por');
+  assert.throws(() => tesseractLang('xx'), /Supported: /);
 });

@@ -1,9 +1,11 @@
-// Crawls every page under a start URL (same host, same path prefix) and saves each as Markdown.
+// Crawls every page and PDF under a start URL (same host, same path prefix) and saves each as Markdown.
 import { htmlToDoc } from './convert.js';
+import { isPdf, pdfToDoc } from './pdf.js';
 import { savePage, markUpdated } from './store.js';
 
 const USER_AGENT = 'docs-harvester/1.0 (+local documentation mirror)';
-const SKIP_EXT = /\.(png|jpe?g|gif|svg|webp|ico|pdf|zip|gz|tgz|mp4|mp3|woff2?|ttf|css|js|json|xml|txt)$/i;
+const MAX_PDF_BYTES = 100 * 1024 * 1024;
+const SKIP_EXT = /\.(png|jpe?g|gif|svg|webp|ico|zip|gz|tgz|mp4|mp3|woff2?|ttf|css|js|json|xml|txt)$/i;
 
 /** Canonical form used for de-duplication: no hash, no query, no trailing slash. */
 export function normalize(raw) {
@@ -29,19 +31,33 @@ export function makeScope(startUrl) {
   };
 }
 
-async function fetchText(url, { retries = 2 } = {}) {
+/** Fetches a URL. A PDF response comes back as `bytes`; anything else as `text`. */
+async function fetchUrl(url, { retries = 2 } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xml;q=0.9,*/*;q=0.5' },
+        headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xml;q=0.9,application/pdf;q=0.8,*/*;q=0.5' },
         redirect: 'follow',
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(120_000),
       });
       if ((res.status === 429 || res.status >= 500) && attempt < retries) {
         await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
         continue;
       }
-      return { ok: res.ok, status: res.status, url: res.url, type: res.headers.get('content-type') ?? '', text: res.ok ? await res.text() : '' };
+      const type = res.headers.get('content-type') ?? '';
+      const out = { ok: res.ok, status: res.status, url: res.url, type, text: '' };
+      if (!res.ok) return out;
+      // Servers often label PDFs application/octet-stream, so trust a .pdf path too.
+      if (type.includes('application/pdf') || /\.pdf$/i.test(new URL(res.url).pathname)) {
+        if (Number(res.headers.get('content-length')) > MAX_PDF_BYTES) throw new Error('PDF is larger than 100 MB');
+        out.bytes = new Uint8Array(await res.arrayBuffer());
+        if (isPdf(out.bytes)) return out;
+        out.text = new TextDecoder().decode(out.bytes);
+        delete out.bytes;
+        return out;
+      }
+      out.text = await res.text();
+      return out;
     } catch (err) {
       if (attempt >= retries) throw err;
       await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
@@ -51,7 +67,7 @@ async function fetchText(url, { retries = 2 } = {}) {
 
 /** Disallow rules for "User-agent: *" from robots.txt, plus any sitemaps it lists. */
 async function readRobots(origin) {
-  const res = await fetchText(`${origin}/robots.txt`).catch(() => null);
+  const res = await fetchUrl(`${origin}/robots.txt`).catch(() => null);
   const rules = { disallow: [], sitemaps: [] };
   if (!res?.ok || res.type.includes('html')) return rules;
   let applies = false;
@@ -67,7 +83,7 @@ async function readRobots(origin) {
 }
 
 async function readSitemap(url, depth = 0) {
-  const res = await fetchText(url).catch(() => null);
+  const res = await fetchUrl(url).catch(() => null);
   if (!res?.ok || !res.text.includes('<loc>')) return [];
   const locs = [...res.text.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map((m) =>
     m[1].replace(/&amp;/g, '&'),
@@ -80,9 +96,10 @@ async function readSitemap(url, depth = 0) {
 
 /**
  * @param {string} startUrl
- * @param {{ maxPages?: number, concurrency?: number, log?: (msg: string) => void }} opts
+ * @param {{ maxPages?: number, concurrency?: number, lang?: string, log?: (msg: string) => void }} opts
+ *   lang: OCR language for scanned PDFs, as a --lang code
  */
-export async function harvest(startUrl, { maxPages = 5000, concurrency = 4, log = console.log } = {}) {
+export async function harvest(startUrl, { maxPages = 5000, concurrency = 4, lang = 'en', log = console.log } = {}) {
   const start = normalize(startUrl);
   const inScope = makeScope(start);
   const origin = new URL(start).origin;
@@ -117,8 +134,8 @@ export async function harvest(startUrl, { maxPages = 5000, concurrency = 4, log 
       const url = queue.shift();
       processed++;
       try {
-        const res = await fetchText(url);
-        if (!res.ok || !res.type.includes('html')) {
+        const res = await fetchUrl(url);
+        if (!res.ok || !(res.bytes || res.type.includes('html'))) {
           stats.skipped++;
           log(`  skip ${url} (${res.status} ${res.type.split(';')[0]})`);
           continue;
@@ -126,6 +143,14 @@ export async function harvest(startUrl, { maxPages = 5000, concurrency = 4, log 
         // A redirect may leave the scope (e.g. to a login page); don't store that.
         if (!inScope(res.url)) {
           stats.skipped++;
+          continue;
+        }
+        if (res.bytes) {
+          const source = normalize(res.url);
+          const pdf = await pdfToDoc(res.bytes, source, { lang });
+          await savePage({ url: source, title: pdf.title, markdown: pdf.markdown, fetchedAt: new Date().toISOString() });
+          stats.saved++;
+          log(`  PDF "${pdf.title}" (${pdf.pages} pages${pdf.ocrPages ? `, ${pdf.ocrPages} read with OCR` : ''})`);
           continue;
         }
         const doc = htmlToDoc(res.text, res.url);

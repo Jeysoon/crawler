@@ -6,7 +6,8 @@ import { LIBRARY_DIR, loadDocs, searchDocs } from './store.js';
 import { publishLibrary, pullLibrary, setupLibrary } from './sync.js';
 
 const USAGE = `Usage:
-  docs-harvest harvest <url> [--max 5000] [--concurrency 4]   Crawl a docs site into Markdown
+  docs-harvest harvest <url> [--max 5000] [--concurrency 4]   Crawl a docs site (pages and PDFs) into Markdown
+  docs-harvest harvest <pdf url> [--lang en]                   Save one PDF (--lang sets the OCR language for scans)
   docs-harvest harvest <youtube url> [--lang en]               Save a video's transcript (needs yt-dlp)
   docs-harvest list                                            Show harvested sites
   docs-harvest setup <git repo url>                            Share the library with your team through a git repo
@@ -49,7 +50,7 @@ switch (values.help ? 'help' : command) {
     const concurrency = positiveInt(values.concurrency, '--concurrency');
     console.log(`Harvesting ${url} into ${LIBRARY_DIR}`);
     const t0 = Date.now();
-    const r = await harvest(url, { maxPages, concurrency });
+    const r = await harvest(url, { maxPages, concurrency, lang: values.lang });
     console.log(
       `Done in ${Math.round((Date.now() - t0) / 1000)}s: ${r.saved} saved, ${r.skipped} skipped, ${r.failed} failed.` +
         (r.limitReached ? ` Stopped at --max ${maxPages}; more pages remain.` : ''),

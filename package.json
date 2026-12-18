@@ -1,6 +1,6 @@
 {
   "name": "docs-harvester",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Crawl documentation websites into organized Markdown files and serve them to agents over MCP.",
   "type": "module",
   "bin": {
@@ -16,9 +16,12 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@napi-rs/canvas": "1.2.1",
     "cheerio": "1.2.0",
+    "tesseract.js": "7.0.0",
     "turndown": "7.2.5",
     "turndown-plugin-gfm": "1.0.2",
+    "unpdf": "3.1.0",
     "zod": "4.6.7"
   }
 }
